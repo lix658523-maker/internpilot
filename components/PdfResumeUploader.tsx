@@ -3,7 +3,7 @@
 import { CheckCircle2, FileText, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
 
 type ParseStatus = "idle" | "parsing" | "success" | "error";
 
@@ -30,7 +30,7 @@ export function PdfResumeUploader({
 
     if (file.size > MAX_FILE_SIZE) {
       setStatus("error");
-      setMessage("PDF 文件过大，请上传 10MB 以内的简历。");
+      setMessage("PDF 文件过大，请上传 4MB 以内的简历。");
       return;
     }
 
@@ -46,7 +46,8 @@ export function PdfResumeUploader({
         method: "POST",
         body: formData
       });
-      const payload = await response.json();
+      const responseText = await response.text();
+      const payload = parseJsonResponse(responseText);
 
       if (!response.ok) {
         throw new Error(payload.error ?? "PDF 解析失败，请尝试复制简历文本到输入框。");
@@ -104,7 +105,7 @@ export function PdfResumeUploader({
             </div>
             <div>
               <p className="text-sm font-semibold text-ink">{fileName || "选择一份 PDF 简历"}</p>
-              <p className="mt-1 text-sm leading-6 text-muted">支持 PDF，文件大小不超过 10MB；扫描版 PDF 暂不支持 OCR。</p>
+              <p className="mt-1 text-sm leading-6 text-muted">支持 PDF，文件大小不超过 4MB；扫描版 PDF 暂不支持 OCR。</p>
             </div>
           </div>
           <button
@@ -146,4 +147,12 @@ export function PdfResumeUploader({
       </label>
     </div>
   );
+}
+
+function parseJsonResponse(text: string): { resumeText?: string; error?: string } {
+  try {
+    return JSON.parse(text) as { resumeText?: string; error?: string };
+  } catch {
+    return { error: "PDF 解析服务返回异常，请稍后重试，或直接复制简历文本到下方输入框。" };
+  }
 }

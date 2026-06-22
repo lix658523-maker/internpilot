@@ -27,7 +27,7 @@ InternPilot 不是自动编造简历工具，而是基于真实经历的岗位�
 - TypeScript
 - Tailwind CSS
 - OpenAI API 或兼容 OpenAI 格式的 LLM API
-- pdf-parse，用于服务端提取 PDF 简历文本
+- pdfjs-dist，用于服务端提取 PDF 简历文本
 - localStorage
 
 ## 本地运行

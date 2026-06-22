@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { join } from "node:path";
-import { PDFParse } from "pdf-parse";
+import { pathToFileURL } from "node:url";
+import { getDocument, GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 export const runtime = "nodejs";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const pdfWorkerPath = join(process.cwd(), "node_modules/pdf-parse/dist/pdf-parse/cjs/pdf.worker.mjs");
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
+GlobalWorkerOptions.workerSrc = pathToFileURL(
+  join(process.cwd(), "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs")
+).href;
 
 export async function POST(request: Request) {
-  let parser: PDFParse | null = null;
-
   try {
     const formData = await request.formData();
     const file = formData.get("file");
@@ -23,14 +24,13 @@ export async function POST(request: Request) {
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ error: "PDF 文件过大，请上传 10MB 以内的简历。" }, { status: 400 });
+      return NextResponse.json({ error: "PDF 文件过大，请上传 4MB 以内的简历。" }, { status: 400 });
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    PDFParse.setWorker(pdfWorkerPath);
-    parser = new PDFParse({ data: new Uint8Array(arrayBuffer) });
-    const result = await parser.getText();
-    const resumeText = normalizeText(result.text);
+    const data = new Uint8Array(arrayBuffer);
+    const { pageCount, text } = await extractPdfText(data);
+    const resumeText = normalizeText(text);
 
     if (!resumeText || resumeText.length < 20) {
       return NextResponse.json(
@@ -45,15 +45,42 @@ export async function POST(request: Request) {
     return NextResponse.json({
       resumeText,
       fileName: file.name,
-      pageCount: result.total
+      pageCount
     });
   } catch {
     return NextResponse.json(
       { error: "PDF 解析失败，请尝试复制简历文本到输入框。" },
       { status: 500 }
     );
+  }
+}
+
+async function extractPdfText(data: Uint8Array) {
+  const loadingTask = getDocument({
+    data,
+    disableWorker: true,
+    useSystemFonts: true
+  } as Parameters<typeof getDocument>[0] & { disableWorker: boolean });
+  const document = await loadingTask.promise;
+  let text = "";
+
+  try {
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const pageText = content.items
+        .map((item) => ("str" in item ? (item as { str: string }).str : ""))
+        .filter(Boolean)
+        .join("\n");
+      text += `${pageText}\n\n`;
+    }
+
+    return {
+      pageCount: document.numPages,
+      text
+    };
   } finally {
-    await parser?.destroy().catch(() => undefined);
+    await loadingTask.destroy();
   }
 }
 
